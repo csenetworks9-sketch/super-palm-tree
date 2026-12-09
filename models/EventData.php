@@ -46,18 +46,50 @@ class EventData extends Model
         return $stmt->fetchAll();
     }
 
-    public function listByCustomer(string $nic): array
+    /**
+     * Participation history for one NIC. Pass $branchId to limit it to one branch.
+     */
+    public function listByCustomer(string $nic, ?int $branchId = null): array
     {
-        $stmt = $this->db->prepare("
+        $sql = "
             SELECT ed.*, e.title, e.event_date, e.RME_CODE, b.name AS branch_name
             FROM `EventData` ed
             JOIN `Events` e ON e.id = ed.event_id
             JOIN `Branches` b ON b.id = e.branch_id
             WHERE ed.NIC = :n
-            ORDER BY e.event_date DESC
-        ");
-        $stmt->execute([':n' => $nic]);
+        ";
+        $params = [':n' => $nic];
+        if ($branchId !== null) {
+            $sql .= " AND e.branch_id = :bid";
+            $params[':bid'] = $branchId;
+        }
+        $sql .= " ORDER BY e.event_date DESC, ed.id DESC";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
         return $stmt->fetchAll();
+    }
+
+    /**
+     * Update a participant. If the NIC changes, NIC_DATA is upserted in the same transaction.
+     * The event a participant belongs to can never be changed here.
+     */
+    public function updateParticipant(int $id, array $data): bool
+    {
+        unset($data['id'], $data['event_id']);
+
+        $this->beginTransaction();
+        try {
+            if (!empty($data['NIC'])) {
+                (new NicData())->upsertFromNic($data['NIC']);
+            }
+            $ok = $this->update($id, $data);
+            $this->commit();
+            return $ok;
+        } catch (Throwable $e) {
+            $this->rollBack();
+            throw $e;
+        }
     }
 
     public function softRemove(int $id): bool

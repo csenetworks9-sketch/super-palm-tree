@@ -11,7 +11,7 @@ abstract class Model
         $this->db = Database::pdo();
     }
 
-    public function find(int $id): ?array
+    public function find(int|string $id): ?array
     {
         $stmt = $this->db->prepare("SELECT * FROM `{$this->table}` WHERE `{$this->primaryKey}` = :id LIMIT 1");
         $stmt->execute([':id' => $id]);
@@ -19,7 +19,7 @@ abstract class Model
         return $row ?: null;
     }
 
-    public function all(array $where = [], string $orderBy = null, int $limit = 100, int $offset = 0): array
+    public function all(array $where = [], ?string $orderBy = null, int $limit = 100, int $offset = 0): array
     {
         [$clause, $params] = $this->buildWhere($where);
         $sql = "SELECT * FROM `{$this->table}` {$clause}";
@@ -46,7 +46,7 @@ abstract class Model
         return (int) $this->db->lastInsertId();
     }
 
-    public function update(int $id, array $data): bool
+    public function update(int|string $id, array $data): bool
     {
         $data = $this->filterFillable($data);
         if (empty($data)) return false;
@@ -60,7 +60,7 @@ abstract class Model
         return $stmt->execute($data);
     }
 
-    public function delete(int $id): bool
+    public function delete(int|string $id): bool
     {
         $stmt = $this->db->prepare("DELETE FROM `{$this->table}` WHERE `{$this->primaryKey}` = :id");
         return $stmt->execute([':id' => $id]);

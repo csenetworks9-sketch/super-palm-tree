@@ -128,18 +128,20 @@ class BranchUser extends Model
 
         if (!Totp::verify($secret, $code, 1)) return false;
 
-        // Replay protection: reject if same 30s window as last accepted
+        // Replay protection: reject if same 30s window as last accepted.
+        // Timestamps are stored and compared in UTC so the database's and PHP's
+        // time zones can never disagree.
         $currentStep = Totp::currentStep();
         if (!empty($user['totp_last_used_at'])) {
-            $lastStep = intdiv(strtotime($user['totp_last_used_at']), 30);
-            if ($currentStep <= $lastStep) return false;
+            $lastTs = strtotime($user['totp_last_used_at'] . ' UTC');
+            if ($lastTs !== false && $currentStep <= intdiv($lastTs, 30)) return false;
         }
 
         $this->db->prepare("
             UPDATE `Branch_User`
-            SET `totp_last_used_at` = NOW()
+            SET `totp_last_used_at` = :ts
             WHERE `id` = :id
-        ")->execute([':id' => $id]);
+        ")->execute([':ts' => gmdate('Y-m-d H:i:s'), ':id' => $id]);
 
         return true;
     }

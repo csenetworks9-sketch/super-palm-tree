@@ -1,6 +1,5 @@
+# Only needed when the web server's document root is the repository root
+# (typical shared hosting). Best practice is to point the document root at /public instead.
+# Everything is forwarded to /public so config/, core/, models/ etc. are never served directly.
 RewriteEngine On
-RewriteCond %{REQUEST_FILENAME} !-f
-RewriteCond %{REQUEST_FILENAME} !-d
-RewriteRule ^ index.php [QSA,L]
-
-# Nginx users:  try_files $uri /index.php?$query_string;
+RewriteRule ^(.*)$ public/$1 [L]
