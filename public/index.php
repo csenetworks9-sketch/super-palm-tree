@@ -51,8 +51,30 @@ header('Cache-Control: no-store');
 // ---------------------------------------------------------------------
 $router = new Router();
 
+// Web interface (single page, ui/app.html). The API itself lives on the other routes.
 $router->add('GET', '/', function (): void {
-    Response::ok(['service' => 'Event Management API', 'status' => 'running']);
+    $file = __DIR__ . '/../ui/app.html';
+    $html = is_file($file) ? file_get_contents($file) : false;
+    if ($html === false) {
+        Response::ok(['service' => 'Event Management API', 'status' => 'running']);
+    }
+
+    // URL prefix the app is served from ('' at a domain root), so the page can call the API.
+    $uriPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+    $base    = rtrim(is_string($uriPath) ? $uriPath : '', '/');
+    $nonce   = base64_encode(random_bytes(16));
+    $flags   = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES;
+
+    $html = str_replace(['__BASE__', '__NONCE__'], [json_encode($base, $flags), $nonce], $html);
+
+    http_response_code(200);
+    header('Content-Type: text/html; charset=utf-8');
+    header("Content-Security-Policy: default-src 'none'; script-src 'nonce-{$nonce}'; "
+         . "style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
+         . "base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    header('Referrer-Policy: same-origin');
+    echo $html;
+    exit;
 });
 $router->add('GET', '/health', function (): void {
     Response::ok(['status' => 'up']);
