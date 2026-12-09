@@ -2,12 +2,19 @@
 class AuthController
 {
     private BranchUser $users;
+    private string $issuer;
 
-    public function __construct() { $this->users = new BranchUser(); }
+    public function __construct()
+    {
+        $this->users = new BranchUser();
+        $cfg = require __DIR__ . '/../config/app.php';
+        $this->issuer = $cfg['totp_issuer'];
+    }
 
+    // ---------- Step 1: password ----------
     public function login(): void
     {
-        $body = json_decode(file_get_contents('php://input'), true) ?: [];
+        $body = $this->jsonBody();
         $email    = trim($body['email'] ?? '');
         $password = $body['password'] ?? '';
 
@@ -15,12 +22,61 @@ class AuthController
             Response::error('Email and password required', 422);
         }
 
-        $user = $this->users->verifyCredentials($email, $password);
+        $user = $this->users->verifyPassword($email, $password);
         if (!$user) Response::error('Invalid credentials', 401);
 
+        // If 2FA is not enabled, log in directly.
+        if ((int) $user['totp_enabled'] !== 1) {
+            $this->users->touchLastLogin((int) $user['id']);
+            Auth::login($user);
+            Response::ok([
+                'requires_2fa' => false,
+                'user'         => $this->safeUser($user),
+            ], 'Logged in');
+        }
+
+        // 2FA is enabled → require step 2.
+        Auth::startPending2fa((int) $user['id']);
+        Response::ok([
+            'requires_2fa' => true,
+        ], '2FA required');
+    }
+
+    // ---------- Step 2: TOTP or backup code ----------
+    public function verify2fa(): void
+    {
+        $userId = Auth::pending2faUserId();
+        if (!$userId) Response::error('No pending 2FA session', 401);
+
+        $body = $this->jsonBody();
+        $code = trim((string) ($body['code'] ?? ''));
+        if ($code === '') Response::error('Code required', 422);
+
+        $attempts = Auth::incrementPendingAttempts();
+        if ($attempts > 5) {
+            Auth::clearPending2fa();
+            Response::error('Too many attempts. Please log in again.', 429);
+        }
+
+        // Try TOTP first, then backup code.
+        $ok = $this->users->verifyTotp($userId, $code)
+           || $this->users->verifyBackupCode($userId, $code);
+
+        if (!$ok) Response::error('Invalid code', 401);
+
+        $user = $this->users->find($userId);
+        if (!$user || $user['status'] !== 'active') {
+            Auth::clearPending2fa();
+            Response::error('Account disabled', 403);
+        }
+
+        $this->users->touchLastLogin($userId);
         Auth::login($user);
-        unset($user['password_hash']);
-        Response::ok($user, 'Logged in');
+
+        Response::ok([
+            'requires_2fa' => false,
+            'user'         => $this->safeUser($user),
+        ], 'Logged in');
     }
 
     public function logout(): void
@@ -31,6 +87,87 @@ class AuthController
 
     public function me(): void
     {
-        Response::ok(Auth::require());
+        $u = Auth::require();
+        $row = $this->users->find($u['id']);
+        Response::ok($this->safeUser($row));
+    }
+
+    // ---------- 2FA management (must be logged in) ----------
+
+    /** Step 1: generate secret, return otpauth URI for QR. NOT yet enabled. */
+    public function setup2fa(): void
+    {
+        $u = Auth::require();
+        try {
+            $r = $this->users->beginTotpSetup((int) $u['id'], $this->issuer);
+            Response::ok([
+                'secret' => $r['secret'],
+                'uri'    => $r['uri'],
+                // Optional: include a QR image URL for the frontend
+                'qr_url' => 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data='
+                            . rawurlencode($r['uri']),
+            ], 'Scan QR with your authenticator app, then confirm with a code');
+        } catch (Throwable $e) {
+            Response::error($e->getMessage(), 400);
+        }
+    }
+
+    /** Step 2: user submits 6-digit code → enable 2FA, return backup codes. */
+    public function confirm2fa(): void
+    {
+        $u = Auth::require();
+        $body = $this->jsonBody();
+        $code = trim((string) ($body['code'] ?? ''));
+
+        try {
+            $r = $this->users->confirmTotpSetup((int) $u['id'], $code);
+            Response::ok([
+                'backup_codes' => $r['backup_codes'],
+            ], '2FA enabled. Store backup codes safely — they will not be shown again.');
+        } catch (Throwable $e) {
+            Response::error($e->getMessage(), 422);
+        }
+    }
+
+    /** Disable 2FA (requires password re-verification). */
+    public function disable2fa(): void
+    {
+        $u = Auth::require();
+        $body = $this->jsonBody();
+        $password = (string) ($body['password'] ?? '');
+
+        if (!$this->users->disableTotp((int) $u['id'], $password)) {
+            Response::error('Invalid password', 401);
+        }
+        Response::ok(null, '2FA disabled');
+    }
+
+    /** Regenerate backup codes (requires current TOTP code). */
+    public function regenerateBackupCodes(): void
+    {
+        $u = Auth::require();
+        $body = $this->jsonBody();
+        $code = trim((string) ($body['code'] ?? ''));
+
+        if (!$this->users->verifyTotp((int) $u['id'], $code)) {
+            Response::error('Invalid 2FA code', 401);
+        }
+        $codes = $this->users->regenerateBackupCodes((int) $u['id']);
+        Response::ok(['backup_codes' => $codes], 'New backup codes generated');
+    }
+
+    // ---------- helpers ----------
+
+    private function jsonBody(): array
+    {
+        return json_decode(file_get_contents('php://input'), true) ?: [];
+    }
+
+    private function safeUser(?array $u): array
+    {
+        if (!$u) return [];
+        unset($u['password_hash'], $u['totp_secret'], $u['backup_codes'], $u['totp_last_used_at']);
+        $u['totp_enabled'] = (int) ($u['totp_enabled'] ?? 0);
+        return $u;
     }
 }
