@@ -98,17 +98,30 @@ class AuthController
     public function setup2fa(): void
     {
         $u = Auth::require();
+
+        // Re-running setup would replace the secret and switch 2FA off, so an
+        // account that already has 2FA must disable it (with its password) first.
+        $current = $this->users->find((int) $u['id']);
+        if ($current && (int) $current['totp_enabled'] === 1) {
+            Response::error('2FA is already enabled. Disable it first to set it up again.', 409);
+        }
+
         try {
             $r = $this->users->beginTotpSetup((int) $u['id'], $this->issuer);
-            Response::ok([
+            $data = [
                 'secret' => $r['secret'],
                 'uri'    => $r['uri'],
-                // Optional: include a QR image URL for the frontend
-                'qr_url' => 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data='
-                            . rawurlencode($r['uri']),
-            ], 'Scan QR with your authenticator app, then confirm with a code');
+                'qr_url' => null,
+            ];
+            // QR is generated on this server so the secret never leaves it.
+            // (Needs `composer install`; otherwise the client can render `uri` itself.)
+            if (QrCode::available()) {
+                $data['qr_url'] = QrCode::pngDataUri($r['uri'], 240);   // usable directly as <img src>
+            }
+            Response::ok($data, 'Scan QR with your authenticator app, then confirm with a code');
         } catch (Throwable $e) {
-            Response::error($e->getMessage(), 400);
+            error_log('[2fa setup] ' . $e->getMessage());
+            Response::error('Could not start 2FA setup', 400);
         }
     }
 
@@ -124,8 +137,8 @@ class AuthController
             Response::ok([
                 'backup_codes' => $r['backup_codes'],
             ], '2FA enabled. Store backup codes safely — they will not be shown again.');
-        } catch (Throwable $e) {
-            Response::error($e->getMessage(), 422);
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            Response::error($e->getMessage(), 422);   // "Invalid code" / "No pending TOTP setup"
         }
     }
 
@@ -160,7 +173,7 @@ class AuthController
 
     private function jsonBody(): array
     {
-        return json_decode(file_get_contents('php://input'), true) ?: [];
+        return Request::json();
     }
 
     private function safeUser(?array $u): array

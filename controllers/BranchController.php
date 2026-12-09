@@ -21,27 +21,37 @@ class BranchController
     public function store(): void
     {
         Auth::requireAdmin();
-        $body = json_decode(file_get_contents('php://input'), true) ?: [];
-        $this->validate($body);
+        $body = Request::json();
+        unset($body['id']);
+        $this->validate($body, true);
         try {
             $id = $this->branches->create($body);
             Response::ok($this->branches->find($id), 'Created');
         } catch (PDOException $e) {
-            Response::error('Create failed', 422, $e->errorInfo[2] ?? null);
+            Response::dbError($e, 'Create failed');
         }
     }
 
     public function update(int $id): void
     {
         Auth::requireAdmin();
-        $body = json_decode(file_get_contents('php://input'), true) ?: [];
-        $this->branches->update($id, $body);
-        Response::ok($this->branches->find($id), 'Updated');
+        if (!$this->branches->find($id)) Response::error('Branch not found', 404);
+
+        $body = Request::json();
+        unset($body['id']);
+        $this->validate($body, false);
+        try {
+            $this->branches->update($id, $body);
+            Response::ok($this->branches->find($id), 'Updated');
+        } catch (PDOException $e) {
+            Response::dbError($e, 'Update failed');
+        }
     }
 
     public function destroy(int $id): void
     {
         Auth::requireAdmin();
+        if (!$this->branches->find($id)) Response::error('Branch not found', 404);
         try {
             $this->branches->delete($id);
             Response::ok(null, 'Deleted');
@@ -50,11 +60,19 @@ class BranchController
         }
     }
 
-    private function validate(array $b): void
+    private function validate(array $b, bool $creating): void
     {
         $errs = [];
-        if (empty($b['code'])) $errs['code'] = 'Required';
-        if (empty($b['name'])) $errs['name'] = 'Required';
+        if ($creating) {
+            if (!isset($b['code']) || trim((string) $b['code']) === '') $errs['code'] = 'Required';
+            if (!isset($b['name']) || trim((string) $b['name']) === '') $errs['name'] = 'Required';
+        } else {
+            if (array_key_exists('code', $b) && trim((string) $b['code']) === '') $errs['code'] = 'Cannot be empty';
+            if (array_key_exists('name', $b) && trim((string) $b['name']) === '') $errs['name'] = 'Cannot be empty';
+        }
+        if (!empty($b['email']) && filter_var($b['email'], FILTER_VALIDATE_EMAIL) === false) {
+            $errs['email'] = 'Invalid email address';
+        }
         if ($errs) Response::error('Validation failed', 422, $errs);
     }
 }

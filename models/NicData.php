@@ -13,7 +13,7 @@ class NicData extends Model
         $parsed = self::parseNic($nic);
         if (!$parsed) throw new InvalidArgumentException('Invalid NIC number');
 
-        $existing = $this->findByNic($nic);
+        $existing = $this->findByNic($parsed['nic']);   // normalised (upper-case) NIC
         if ($existing) return $existing;
 
         $this->create([
@@ -44,29 +44,38 @@ class NicData extends Model
     {
         $nic = strtoupper(trim($nic));
 
-        // Old format: 9 digits + V or X
-        if (preg_match('/^(\d{2})(\d{3})(\d{4})[VX]$/', $nic, $m)) {
-            $yy   = (int) $m[1];
-            $days = (int) ($m[2] . $m[3]);
-            $year = 1900 + $yy;
+        // Old format: YY DDD NNN C + V or X   (9 digits + letter)
+        if (preg_match('/^(\d{2})(\d{3})\d{4}[VX]$/', $nic, $m)) {
+            $year   = 1900 + (int) $m[1];
+            $days   = (int) $m[2];
             $format = 'old';
         }
-        // New format: 12 digits
-        elseif (preg_match('/^(\d{4})(\d{3})(\d{5})$/', $nic, $m)) {
-            $year = (int) $m[1];
-            $days = (int) ($m[2] . $m[3]);
+        // New format: YYYY DDD NNNN C          (12 digits)
+        elseif (preg_match('/^(\d{4})(\d{3})\d{5}$/', $nic, $m)) {
+            $year   = (int) $m[1];
+            $days   = (int) $m[2];
             $format = 'new';
         } else {
             return null;
         }
 
+        // Day-of-year is 1..366 for men, 501..866 for women.
         $gender = $days > 500 ? 'female' : 'male';
         if ($gender === 'female') $days -= 500;
 
         if ($days < 1 || $days > 366) return null;
 
-        $dob = DateTime::createFromFormat('Y z', $year . ' ' . ($days - 1));
-        if (!$dob) return null;
+        // NIC day numbers always count February as 29 days. In a non-leap year every
+        // day after Feb 28 is therefore one higher than the real day-of-year, and
+        // day 60 (a "Feb 29") does not exist.
+        $isLeap = ($year % 4 === 0 && $year % 100 !== 0) || $year % 400 === 0;
+        if (!$isLeap) {
+            if ($days === 60) return null;
+            if ($days > 60)   $days -= 1;
+        }
+
+        $dob = DateTime::createFromFormat('!Y z', $year . ' ' . ($days - 1));
+        if (!$dob || (int) $dob->format('Y') !== $year) return null;
 
         return [
             'nic'    => $nic,

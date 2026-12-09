@@ -44,7 +44,7 @@ class Event extends Model
             $sql .= " AND e.event_date <= :to";
             $params[':to'] = $filters['to'];
         }
-        $sql .= " GROUP BY e.id ORDER BY e.event_date DESC";
+        $sql .= " GROUP BY e.id, b.name ORDER BY e.event_date DESC, e.id DESC";
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
