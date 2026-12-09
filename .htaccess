@@ -2,4 +2,5 @@
 # (typical shared hosting). Best practice is to point the document root at /public instead.
 # Everything is forwarded to /public so config/, core/, models/ etc. are never served directly.
 RewriteEngine On
+RewriteCond %{REQUEST_URI} !(^|/)public/
 RewriteRule ^(.*)$ public/$1 [L]
