@@ -1,6 +1,6 @@
 # Event Management System
 
-A PHP + MySQL JSON API for running events across branches: create events, register
+A PHP + MySQL web app (JSON API + built-in web interface) for running events across branches: create events, register
 participants (Sri Lankan NIC numbers are validated and date of birth / gender are derived
 automatically), and let branch staff log in with a password plus optional authenticator-app
 (TOTP) two-factor login.
@@ -34,7 +34,7 @@ export APP_KEY="$(php -r 'echo base64_encode(random_bytes(32));')"   # keep this
 php bin/create-user.php --email=admin@example.com --name="Site Admin" \
     --role=admin --branch-code=HQ --branch-name="Head Office"
 
-# 5. run it
+# 5. run it, then open http://localhost:8000 and sign in
 php -S localhost:8000 -t public public/index.php
 ```
 
@@ -44,6 +44,22 @@ repository root, the root `.htaccess` forwards everything to `public/`. On nginx
 
 `APP_KEY` encrypts each user's 2FA secret. Changing it later makes existing 2FA secrets
 unreadable, so back it up.
+
+## Web interface
+
+Open the site's root URL (`/`) and sign in. No build step: the interface is one file,
+`ui/app.html`, served by `public/index.php`.
+
+* **Events** – filter by status, date and (admins) branch; create, edit, delete (admins).
+* **Event page** – details plus the participant list: add, edit, remove / restore, export CSV.
+  NIC numbers are validated and age / gender are filled in from the NIC.
+* **Branches** – everyone can view; admins can add, edit and delete.
+* **Customer lookup** – search a NIC to see every event that person has attended.
+* **My account** – set up two-factor authentication (QR code + backup codes), turn it off,
+  regenerate backup codes.
+
+It works at a domain root or in a sub-folder, in light and dark mode, and on phones.
+The page is sent with a strict Content-Security-Policy and renders all data as text.
 
 ## API
 
@@ -89,6 +105,7 @@ a scratch database first.
 
 ```
 public/index.php    front controller + route table
+ui/app.html         the web interface (single file, no build step)
 core/               Router, Request, Response, Auth, Database, Model, Crypto, Totp, QrCode
 controllers/        Auth, Branch, Event, EventData (participants)
 models/             Branch, BranchUser, Event, EventData, NicData

@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event Manager</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1c2430; --muted: #667085; --line: #e3e6eb;
+    --brand: #2457d6; --brand-ink: #ffffff; --danger: #c62828; --ok: #1b7f3b; --warn: #a15c00;
+    --radius: 10px; --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161d; --card: #1b212b; --text: #e8ecf2; --muted: #98a2b3; --line: #2b3340;
+      --brand: #5b8cff; --brand-ink: #0b1020; --danger: #ff6b6b; --ok: #4cc47a; --warn: #f0b34a;
+      --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { font-size: 16px; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1, h2, h3 { margin: 0 0 .5rem; line-height: 1.25; }
+  h1 { font-size: 1.5rem; } h2 { font-size: 1.2rem; } h3 { font-size: 1rem; }
+  a { color: var(--brand); text-decoration: none; } a:hover { text-decoration: underline; }
+  .muted { color: var(--muted); } .hidden { display: none !important; }
+  .right { margin-left: auto; }
+
+  header.top { background: var(--card); border-bottom: 1px solid var(--line); }
+  header.top .in { max-width: 1100px; margin: 0 auto; padding: .6rem 1rem; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .brand { font-weight: 700; font-size: 1.05rem; }
+  nav { display: flex; gap: .25rem; flex-wrap: wrap; }
+  nav a { padding: .4rem .7rem; border-radius: 8px; color: var(--text); }
+  nav a.active { background: color-mix(in srgb, var(--brand) 14%, transparent); color: var(--brand); font-weight: 600; text-decoration: none; }
+  nav a:hover { text-decoration: none; background: color-mix(in srgb, var(--brand) 8%, transparent); }
+  .who { display: flex; align-items: center; gap: .6rem; font-size: .9rem; }
+
+  main { max-width: 1100px; margin: 0 auto; padding: 1.25rem 1rem 4rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1rem 1.1rem; margin-bottom: 1rem; }
+  .bar { display: flex; gap: .6rem; align-items: end; flex-wrap: wrap; margin-bottom: 1rem; }
+  .bar h1, .bar h2 { margin: 0; }
+
+  .btn { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
+         padding: .45rem .85rem; border-radius: 8px; cursor: pointer; }
+  .btn:hover { border-color: var(--muted); }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); font-weight: 600; }
+  .btn.danger { color: var(--danger); }
+  .btn.small { padding: .2rem .55rem; font-size: .85rem; }
+  .btn.link { border: 0; background: none; color: var(--brand); padding: 0; }
+
+  label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: .2rem; }
+  input, select, textarea { font: inherit; width: 100%; padding: .45rem .6rem; border: 1px solid var(--line);
+    border-radius: 8px; background: var(--bg); color: var(--text); }
+  input:focus, select:focus, textarea:focus, .btn:focus-visible, a:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+  input, select { min-height: 2.45rem; }
+  textarea { min-height: 5rem; resize: vertical; }
+  .filters { display: flex; gap: .6rem; flex-wrap: wrap; align-items: end; }
+  .filters > div { min-width: 9rem; flex: 1 1 9rem; max-width: 14rem; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem .9rem; }
+  .grid .full { grid-column: 1 / -1; }
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+  .err { color: var(--danger); font-size: .82rem; min-height: 0; }
+  .alert { padding: .55rem .8rem; border-radius: 8px; margin-bottom: .75rem; font-size: .9rem;
+           background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+  .notice { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  th, td { text-align: left; padding: .55rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); white-space: nowrap; }
+  tr.removed td { color: var(--muted); text-decoration: line-through; }
+  tr.removed td.act { text-decoration: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.act { white-space: nowrap; text-align: right; }
+  .empty { text-align: center; padding: 2rem 1rem; color: var(--muted); }
+
+  .badge { display: inline-block; padding: .05rem .55rem; border-radius: 999px; font-size: .78rem; font-weight: 600;
+           background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted); }
+  .badge.planned { background: color-mix(in srgb, var(--brand) 16%, transparent); color: var(--brand); }
+  .badge.ongoing { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+  .badge.completed, .badge.active { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+  .badge.cancelled, .badge.inactive { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+
+  dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1rem; margin: 0; }
+  dl.facts dt { color: var(--muted); } dl.facts dd { margin: 0; }
+  @media (max-width: 560px) { dl.facts { grid-template-columns: 1fr; } dl.facts dt { margin-top: .4rem; } }
+
+  .login { max-width: 22rem; margin: 12vh auto 0; }
+  .login .card { padding: 1.4rem; }
+  .login form > div { margin-bottom: .8rem; }
+  .login .btn { width: 100%; }
+
+  dialog.modal { border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(36rem, calc(100vw - 1.5rem));
+                 background: var(--card); color: var(--text); box-shadow: 0 10px 40px rgba(0,0,0,.3); }
+  dialog.modal::backdrop { background: rgba(10,14,20,.55); }
+  dialog.modal form { padding: 1.1rem 1.2rem; }
+  dialog.modal .actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
+
+  .toasts { position: fixed; right: 1rem; bottom: 1rem; display: flex; flex-direction: column; gap: .5rem; z-index: 50; }
+  .toast { background: var(--text); color: var(--bg); padding: .55rem .9rem; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.25); max-width: 22rem; }
+  .toast.bad { background: var(--danger); color: #fff; }
+
+  .qr { display: block; width: 14rem; height: 14rem; image-rendering: pixelated; background: #fff; padding: .4rem; border-radius: 8px; border: 1px solid var(--line); }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; }
+  .codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .4rem; margin: .6rem 0; }
+  .codes code { background: var(--bg); padding: .3rem .5rem; border-radius: 6px; border: 1px solid var(--line); text-align: center; }
+  .row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+  .stats { display: flex; gap: 1.5rem; flex-wrap: wrap; }
+  .stat b { display: block; font-size: 1.35rem; }
+  .spacer { height: .5rem; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<noscript><p style="padding:1rem">This application needs JavaScript.</p></noscript>
+
+<script nonce="__NONCE__">
+'use strict';
+
+/* ------------------------------------------------------------------ *
+ *  Config & tiny helpers
+ * ------------------------------------------------------------------ */
+const BASE = __BASE__;              // URL prefix of the app, injected by the server
+const STATUSES = ['planned', 'ongoing', 'completed', 'cancelled'];
+const TITLES = ['', 'Mr', 'Mrs', 'Ms', 'Miss', 'Dr', 'Rev', 'Prof'];
+
+class ApiError extends Error {
+  constructor(message, status, errors) { super(message); this.status = status; this.errors = errors || null; }
+}
+
+/** Build DOM safely: strings become text nodes, never HTML. */
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === false || v == null) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2).toLowerCase(), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'value' || k === 'checked' || k === 'disabled') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+
+async function api(method, path, body) {
+  let res;
+  try {
+    res = await fetch(BASE + path, {
+      method, credentials: 'same-origin',
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch (e) {
+    throw new ApiError('Cannot reach the server. Check your connection.', 0);
+  }
+  let json = null;
+  try { json = await res.json(); } catch (e) { /* non-JSON */ }
+
+  const isLoginCall = path === '/auth/login' || path === '/auth/2fa/verify';
+  if (res.status === 401 && !isLoginCall && state.user) {
+    state.user = null; state.pending = false;
+    render();
+    throw new ApiError('Your session has expired. Please sign in again.', 401);
+  }
+  if (!res.ok || !json || json.success !== true) {
+    throw new ApiError((json && json.message) || 'Request failed (' + res.status + ')', res.status, json && json.errors);
+  }
+  return json.data;
+}
+
+function toast(msg, bad) {
+  const t = h('div', { class: 'toast' + (bad ? ' bad' : ''), role: bad ? 'alert' : 'status' }, msg);
+  $('#toasts').append(t);
+  setTimeout(() => t.remove(), bad ? 6000 : 3500);
+}
+const $ = (s, r = document) => r.querySelector(s);
+const money = v => Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dash = v => (v === null || v === undefined || v === '') ? '—' : v;
+const badge = s => h('span', { class: 'badge ' + String(s || '').toLowerCase() }, s || '—');
+const isAdmin = () => state.user && state.user.role === 'admin';
+const fullName = p => [p.TITLE, p.CLIENT_NAME, p.SURNAME].filter(Boolean).join(' ');
+
+function errText(e) {
+  if (e instanceof ApiError && e.errors && typeof e.errors === 'object') {
+    const parts = Object.entries(e.errors).map(([k, v]) => k + ': ' + v);
+    if (parts.length) return e.message + ' (' + parts.join('; ') + ')';
+  }
+  return e.message || 'Something went wrong';
+}
+
+/** Run an async action, showing errors as a toast. */
+async function guard(fn) {
+  try { return await fn(); } catch (e) { if (!(e instanceof ApiError && e.status === 401)) toast(errText(e), true); }
+}
+
+function table(headers, rows, emptyText) {
+  if (!rows.length) return h('div', { class: 'empty' }, emptyText || 'Nothing to show.');
+  return h('div', { class: 'tablewrap' },
+    h('table', null,
+      h('thead', null, h('tr', null, headers.map(x => h('th', { class: x.num ? 'num' : '' }, x.label || x)))),
+      h('tbody', null, rows)));
+}
+
+function csvDownload(filename, rows) {
+  const cell = v => {
+    let s = v == null ? '' : String(v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;           // neutralise spreadsheet formulas
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  const blob = new Blob(['﻿' + rows.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = h('a', { href: URL.createObjectURL(blob), download: filename });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* ------------------------------------------------------------------ *
+ *  Generic form dialog
+ *  fields: [{name,label,type,options,required,full,placeholder,autocomplete}]
+ * ------------------------------------------------------------------ */
+function openForm({ title, intro, fields, values = {}, submitLabel = 'Save', onSubmit }) {
+  const dlg = h('dialog', { class: 'modal', 'aria-label': title });
+  const inputs = {}, errs = {};
+  const top = h('div', { class: 'alert hidden', role: 'alert' });
+  const grid = h('div', { class: 'grid' });
+
+  for (const f of fields) {
+    let input;
+    const cur = values[f.name] ?? '';
+    if (f.type === 'select') {
+      const opts = f.options.slice();
+      if (cur !== '' && !opts.some(o => String(o[0]) === String(cur))) opts.push([cur, cur]);
+      input = h('select', null, opts.map(([v, l]) => h('option', { value: v }, l)));
+      input.value = String(cur);
+    } else if (f.type === 'textarea') {
+      input = h('textarea', { value: cur });
+    } else {
+      input = h('input', { type: f.type || 'text', value: cur, placeholder: f.placeholder || null,
+                           autocomplete: f.autocomplete || 'off', inputmode: f.inputmode || null,
+                           step: f.step || null, min: f.min != null ? f.min : null });
+    }
+    if (f.required) input.required = true;
+    const id = 'f_' + f.name;
+    input.id = id; inputs[f.name] = input;
+    errs[f.name] = h('div', { class: 'err' });
+    grid.append(h('div', { class: f.full ? 'full' : '' }, h('label', { for: id }, f.label + (f.required ? ' *' : '')), input, errs[f.name]));
+  }
+
+  const submit = h('button', { class: 'btn primary', type: 'submit' }, submitLabel);
+  const form = h('form', null,
+    h('h2', null, title), intro ? h('p', { class: 'muted' }, intro) : null, top, grid,
+    h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Cancel'), submit));
+
+  form.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    top.classList.add('hidden'); Object.values(errs).forEach(e => e.textContent = '');
+    const data = {};
+    for (const f of fields) data[f.name] = inputs[f.name].value.trim();
+    submit.disabled = true;
+    try { await onSubmit(data); dlg.close(); }
+    catch (e) {
+      if (e instanceof ApiError && e.status === 401 && state.user === null) { dlg.close(); return; }
+      top.textContent = e.message || 'Failed'; top.classList.remove('hidden');
+      if (e.errors && typeof e.errors === 'object') for (const [k, v] of Object.entries(e.errors)) if (errs[k]) errs[k].textContent = v;
+    } finally { submit.disabled = false; }
+  });
+
+  dlg.append(form);
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+  const first = Object.values(inputs)[0]; if (first) first.focus();
+}
+
+function confirmBox(message, okLabel, onOk) {
+  const dlg = h('dialog', { class: 'modal' });
+  const ok = h('button', { class: 'btn danger', type: 'button', onclick: async () => { ok.disabled = true; dlg.close(); await guard(onOk); } }, okLabel);
+  dlg.append(h('form', { method: 'dialog' }, h('p', null, message),
+    h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'submit' }, 'Cancel'), ok)));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg); dlg.showModal();
+}
+
+/* ------------------------------------------------------------------ *
+ *  State & routing
+ * ------------------------------------------------------------------ */
+const state = { user: null, pending: false, branches: [], filters: { status: '', from: '', to: '', branch_id: '' } };
+let renderToken = 0;
+
+async function loadBranches(force) {
+  if (!state.branches.length || force) state.branches = await api('GET', '/branches');
+  return state.branches;
+}
+const branchOptions = (withBlank) => [].concat(withBlank ? [['', 'All branches']] : [], state.branches.map(b => [b.id, b.name + ' (' + b.code + ')']));
+
+async function render() {
+  const token = ++renderToken;
+  const root = $('#app');
+  root.replaceChildren();
+  if (!state.user) { root.append(loginView()); return; }
+
+  const route = (location.hash || '#/events').replace(/^#/, '');
+  const link = (href, text, active) => h('a', { href: '#' + href, class: active ? 'active' : '', 'aria-current': active ? 'page' : null }, text);
+  const inEvents = route === '/events' || route.startsWith('/events/');
+
+  const content = h('main', null, h('div', { class: 'empty' }, 'Loading…'));
+  root.append(
+    h('header', { class: 'top' }, h('div', { class: 'in' },
+      h('span', { class: 'brand' }, 'Event Manager'),
+      h('nav', null,
+        link('/events', 'Events', inEvents),
+        link('/branches', 'Branches', route === '/branches'),
+        link('/customers', 'Customer lookup', route === '/customers'),
+        link('/account', 'My account', route === '/account')),
+      h('div', { class: 'who right' },
+        h('span', { class: 'muted' }, state.user.name + (isAdmin() ? ' · admin' : '')),
+        h('button', { class: 'btn small', onclick: logout }, 'Sign out')))),
+    content);
+
+  try {
+    await loadBranches();
+    let view;
+    let m;
+    if (route === '/events') view = await eventsView();
+    else if ((m = route.match(/^\/events\/(\d+)$/))) view = await eventView(Number(m[1]));
+    else if (route === '/branches') view = await branchesView();
+    else if (route === '/customers') view = customersView();
+    else if (route === '/account') view = await accountView();
+    else { location.replace('#/events'); return; }
+    if (token !== renderToken) return;            // a newer navigation won
+    content.replaceChildren(view);
+  } catch (e) {
+    if (token !== renderToken || (e instanceof ApiError && e.status === 401)) return;
+    content.replaceChildren(h('div', { class: 'card' }, h('div', { class: 'alert' }, errText(e)),
+      h('button', { class: 'btn', onclick: render }, 'Try again')));
+  }
+}
+window.addEventListener('hashchange', render);
+
+async function logout() {
+  try { await api('POST', '/auth/logout'); } catch (e) { /* ignore */ }
+  state.user = null; state.pending = false; state.branches = [];
+  location.hash = '#/events';
+  render();
+}
+
+/* ------------------------------------------------------------------ *
+ *  Login (+ 2FA)
+ * ------------------------------------------------------------------ */
+function loginView() {
+  const err = h('div', { class: 'alert hidden', role: 'alert' });
+  const showErr = m => { err.textContent = m; err.classList.remove('hidden'); };
+  const submit = h('button', { class: 'btn primary', type: 'submit' }, state.pending ? 'Verify' : 'Sign in');
+  let form;
+
+  if (!state.pending) {
+    const email = h('input', { id: 'email', type: 'email', required: true, autocomplete: 'username' });
+    const pass = h('input', { id: 'password', type: 'password', required: true, autocomplete: 'current-password' });
+    form = h('form', null,
+      h('div', null, h('label', { for: 'email' }, 'Email'), email),
+      h('div', null, h('label', { for: 'password' }, 'Password'), pass), submit);
+    form.addEventListener('submit', async ev => {
+      ev.preventDefault(); err.classList.add('hidden'); submit.disabled = true;
+      try {
+        const d = await api('POST', '/auth/login', { email: email.value.trim(), password: pass.value });
+        if (d.requires_2fa) { state.pending = true; render(); }
+        else { state.user = d.user; render(); }
+      } catch (e) { showErr(e.message); submit.disabled = false; pass.value = ''; pass.focus(); }
+    });
+  } else {
+    const code = h('input', { id: 'code', type: 'text', required: true, autocomplete: 'one-time-code', inputmode: 'text', placeholder: '123456' });
+    form = h('form', null,
+      h('p', { class: 'muted' }, 'Enter the 6-digit code from your authenticator app, or one of your backup codes.'),
+      h('div', null, h('label', { for: 'code' }, 'Verification code'), code), submit,
+      h('p', null, h('button', { class: 'btn link', type: 'button', onclick: () => { state.pending = false; render(); } }, 'Use a different account')));
+    form.addEventListener('submit', async ev => {
+      ev.preventDefault(); err.classList.add('hidden'); submit.disabled = true;
+      try { const d = await api('POST', '/auth/2fa/verify', { code: code.value.trim() }); state.user = d.user; state.pending = false; render(); }
+      catch (e) {
+        if (e.status === 429 || (e.status === 401 && /pending/i.test(e.message))) { state.pending = false; render(); toast(e.message, true); return; }
+        showErr(e.message); submit.disabled = false; code.value = ''; code.focus();
+      }
+    });
+  }
+  const box = h('div', { class: 'login' }, h('div', { class: 'card' }, h('h1', null, 'Event Manager'),
+    h('p', { class: 'muted' }, state.pending ? 'Two-factor verification' : 'Sign in to continue'), err, form));
+  setTimeout(() => { const f = box.querySelector('input'); if (f) f.focus(); }, 0);
+  return box;
+}
+
+/* ------------------------------------------------------------------ *
+ *  Events list
+ * ------------------------------------------------------------------ */
+const EVENT_FIELDS = () => [
+  { name: 'RME_CODE', label: 'RME code', required: true },
+  { name: 'event_date', label: 'Event date', type: 'date', required: true },
+  { name: 'title', label: 'Title', full: true },
+  { name: 'description', label: 'Description', type: 'textarea', full: true },
+  { name: 'status', label: 'Status', type: 'select', options: STATUSES.map(s => [s, s[0].toUpperCase() + s.slice(1)]) },
+  { name: 'mode', label: 'Mode', placeholder: 'e.g. In person, Online' },
+  { name: 'conducted_by', label: 'Conducted by' },
+  { name: 'initiated_by', label: 'Initiated by' },
+  { name: 'participants', label: 'Expected participants', type: 'number', min: 0, step: 1, inputmode: 'numeric' },
+  { name: 'cost', label: 'Cost', type: 'number', min: 0, step: '0.01', inputmode: 'decimal' },
+  { name: 'Q', label: 'Q' },
+].concat(isAdmin() ? [{ name: 'branch_id', label: 'Branch', type: 'select', options: branchOptions(false), required: true }] : []);
+
+function eventForm(existing, onDone) {
+  const values = existing ? Object.assign({}, existing) : { status: 'planned', branch_id: state.user.branch_id };
+  openForm({
+    title: existing ? 'Edit event' : 'New event', fields: EVENT_FIELDS(), values,
+    submitLabel: existing ? 'Save changes' : 'Create event',
+    onSubmit: async data => {
+      if (!isAdmin()) delete data.branch_id;
+      const saved = existing ? await api('PUT', '/events/' + existing.id, data) : await api('POST', '/events', data);
+      toast(existing ? 'Event updated' : 'Event created');
+      onDone(saved);
+    },
+  });
+}
+
+async function eventsView() {
+  const f = state.filters;
+  const qs = new URLSearchParams();
+  for (const k of ['status', 'from', 'to']) if (f[k]) qs.set(k, f[k]);
+  if (isAdmin() && f.branch_id) qs.set('branch_id', f.branch_id);
+  const events = await api('GET', '/events' + (qs.toString() ? '?' + qs : ''));
+
+  const sel = (id, opts, val) => { const s = h('select', { id }, opts.map(([v, l]) => h('option', { value: v }, l))); s.value = String(val); return s; };
+  const fStatus = sel('fs', [['', 'Any status']].concat(STATUSES.map(s => [s, s[0].toUpperCase() + s.slice(1)])), f.status);
+  const fFrom = h('input', { id: 'ff', type: 'date', value: f.from });
+  const fTo = h('input', { id: 'ft', type: 'date', value: f.to });
+  const fBranch = isAdmin() ? sel('fb', branchOptions(true), f.branch_id) : null;
+  const apply = () => { Object.assign(state.filters, { status: fStatus.value, from: fFrom.value, to: fTo.value, branch_id: fBranch ? fBranch.value : '' }); render(); };
+  const reset = () => { Object.assign(state.filters, { status: '', from: '', to: '', branch_id: '' }); render(); };
+
+  const totalActual = events.reduce((n, e) => n + Number(e.actual_participants || 0), 0);
+  const totalCost = events.reduce((n, e) => n + Number(e.cost || 0), 0);
+
+  const rows = events.map(e => h('tr', null,
+    h('td', null, h('a', { href: '#/events/' + e.id }, e.title || e.RME_CODE), h('div', { class: 'muted mono' }, e.RME_CODE)),
+    h('td', null, e.event_date),
+    isAdmin() ? h('td', null, dash(e.branch_name)) : null,
+    h('td', null, badge(e.status)),
+    h('td', { class: 'num' }, e.actual_participants, h('span', { class: 'muted' }, ' / ' + (e.participants ?? 0))),
+    h('td', { class: 'num' }, money(e.cost))));
+
+  return h('div', null,
+    h('div', { class: 'bar' }, h('h1', null, 'Events'),
+      h('button', { class: 'btn primary right', onclick: () => eventForm(null, saved => { location.hash = '#/events/' + saved.id; }) }, '+ New event')),
+    h('form', { class: 'card filters', onsubmit: ev => { ev.preventDefault(); apply(); } },
+      h('div', null, h('label', { for: 'fs' }, 'Status'), fStatus),
+      h('div', null, h('label', { for: 'ff' }, 'From'), fFrom),
+      h('div', null, h('label', { for: 'ft' }, 'To'), fTo),
+      fBranch ? h('div', null, h('label', { for: 'fb' }, 'Branch'), fBranch) : null,
+      h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'submit' }, 'Apply'), h('button', { class: 'btn', type: 'button', onclick: reset }, 'Reset'))),
+    h('div', { class: 'card stats' },
+      h('div', { class: 'stat' }, h('b', null, events.length), h('span', { class: 'muted' }, 'events')),
+      h('div', { class: 'stat' }, h('b', null, totalActual), h('span', { class: 'muted' }, 'registered participants')),
+      h('div', { class: 'stat' }, h('b', null, money(totalCost)), h('span', { class: 'muted' }, 'total cost'))),
+    h('div', { class: 'card' }, table(
+      ['Event', 'Date', isAdmin() ? 'Branch' : null, 'Status', { label: 'Participants (actual / expected)', num: true }, { label: 'Cost', num: true }].filter(Boolean),
+      rows, 'No events match these filters.')));
+}
+
+/* ------------------------------------------------------------------ *
+ *  Event detail + participants
+ * ------------------------------------------------------------------ */
+const PARTICIPANT_FIELDS = [
+  { name: 'NIC', label: 'NIC number', placeholder: '902345678V or 199023400123', full: true },
+  { name: 'TITLE', label: 'Title', type: 'select', options: TITLES.map(t => [t, t || '—']) },
+  { name: 'CLIENT_NAME', label: 'First name', required: true },
+  { name: 'SURNAME', label: 'Surname' },
+  { name: 'OCCUPATION', label: 'Occupation' },
+  { name: 'PHONE_NO', label: 'Phone', type: 'tel', autocomplete: 'off' },
+  { name: 'EMAIL', label: 'Email', type: 'email' },
+  { name: 'ADDRESS1', label: 'Address line 1', full: true },
+  { name: 'ADDRESS2', label: 'Address line 2' },
+  { name: 'ADDRESS3', label: 'Address line 3' },
+  { name: 'TOWN', label: 'Town' },
+  { name: 'COUNTRY', label: 'Country' },
+];
+
+async function eventView(id) {
+  let showRemoved = false;
+  const event = await api('GET', '/events/' + id);
+  const box = h('div');
+  const partsHost = h('div', { class: 'card' });
+
+  async function loadParticipants() {
+    partsHost.replaceChildren(h('div', { class: 'empty' }, 'Loading participants…'));
+    const all = await api('GET', '/events/' + id + '/participants?include_removed=1');
+    const active = all.filter(p => p.status === 'active');
+    const list = showRemoved ? all : active;
+
+    const rows = list.map(p => {
+      const removed = p.status !== 'active';
+      return h('tr', { class: removed ? 'removed' : '' },
+        h('td', null, fullName(p)),
+        h('td', { class: 'mono' }, dash(p.NIC)),
+        h('td', null, p.Gender ? p.Gender[0].toUpperCase() + p.Gender.slice(1) : '—', p.age != null ? ', ' + p.age : ''),
+        h('td', null, dash(p.PHONE_NO)),
+        h('td', null, dash(p.TOWN)),
+        h('td', { class: 'act' },
+          removed
+            ? h('button', { class: 'btn small', onclick: () => guard(async () => { await api('POST', '/participants/' + p.id + '/restore'); toast('Restored'); loadParticipants(); }) }, 'Restore')
+            : [h('button', { class: 'btn small', onclick: () => editParticipant(p) }, 'Edit'), ' ',
+               h('button', { class: 'btn small danger', onclick: () => confirmBox('Remove ' + fullName(p) + ' from this event? You can restore them later.', 'Remove',
+                 async () => { await api('DELETE', '/participants/' + p.id); toast('Removed'); loadParticipants(); }) }, 'Remove')]));
+    });
+
+    const removedCount = all.length - active.length;
+    partsHost.replaceChildren(
+      h('div', { class: 'bar' }, h('h2', null, 'Participants (' + active.length + ')'),
+        h('div', { class: 'row right' },
+          removedCount ? h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: showRemoved, onchange: ev => { showRemoved = ev.target.checked; loadParticipants(); } }), 'Show removed (' + removedCount + ')') : null,
+          h('button', { class: 'btn', disabled: !active.length, onclick: () => exportCsv(active) }, 'Export CSV'),
+          h('button', { class: 'btn primary', onclick: addParticipant }, '+ Add participant'))),
+      table(['Name', 'NIC', 'Gender, age', 'Phone', 'Town', ''], rows, 'No participants yet.'));
+  }
+
+  function addParticipant() {
+    openForm({ title: 'Add participant', fields: PARTICIPANT_FIELDS, values: { COUNTRY: 'Sri Lanka' }, submitLabel: 'Add',
+      onSubmit: async data => { if (!data.NIC) delete data.NIC; await api('POST', '/events/' + id + '/participants', data); toast('Participant added'); loadParticipants(); } });
+  }
+  function editParticipant(p) {
+    openForm({ title: 'Edit participant', fields: PARTICIPANT_FIELDS, values: p, submitLabel: 'Save changes',
+      onSubmit: async data => { await api('PUT', '/participants/' + p.id, data); toast('Participant updated'); loadParticipants(); } });
+  }
+  function exportCsv(list) {
+    const cols = ['NIC', 'TITLE', 'CLIENT_NAME', 'SURNAME', 'Gender', 'age', 'OCCUPATION', 'PHONE_NO', 'EMAIL', 'ADDRESS1', 'ADDRESS2', 'ADDRESS3', 'TOWN', 'COUNTRY'];
+    csvDownload((event.RME_CODE || 'event').replace(/[^\w.-]+/g, '_') + '-participants.csv', [cols].concat(list.map(p => cols.map(c => p[c]))));
+  }
+
+  const facts = [
+    ['RME code', h('span', { class: 'mono' }, event.RME_CODE)], ['Date', event.event_date], ['Status', badge(event.status)],
+    ['Mode', dash(event.mode)], ['Conducted by', dash(event.conducted_by)], ['Initiated by', dash(event.initiated_by)],
+    ['Expected participants', dash(event.participants)], ['Cost', money(event.cost)], ['Q', dash(event.Q)],
+  ];
+  const br = state.branches.find(b => Number(b.id) === Number(event.branch_id));
+  if (br) facts.push(['Branch', br.name]);
+
+  box.append(
+    h('p', null, h('a', { href: '#/events' }, '← All events')),
+    h('div', { class: 'bar' }, h('h1', null, event.title || event.RME_CODE),
+      h('div', { class: 'row right' },
+        h('button', { class: 'btn', onclick: () => eventForm(event, () => render()) }, 'Edit event'),
+        isAdmin() ? h('button', { class: 'btn danger', onclick: () => confirmBox('Delete this event permanently? Events that have participants cannot be deleted — set them to cancelled instead.', 'Delete event',
+          async () => { await api('DELETE', '/events/' + id); toast('Event deleted'); location.hash = '#/events'; }) }, 'Delete') : null)),
+    h('div', { class: 'card' },
+      event.description ? h('p', null, event.description) : null,
+      h('dl', { class: 'facts' }, facts.map(([k, v]) => [h('dt', null, k), h('dd', null, v)]))),
+    partsHost);
+  await loadParticipants();
+  return box;
+}
+
+/* ------------------------------------------------------------------ *
+ *  Branches
+ * ------------------------------------------------------------------ */
+const BRANCH_FIELDS = [
+  { name: 'code', label: 'Code', required: true }, { name: 'name', label: 'Name', required: true },
+  { name: 'address', label: 'Address', full: true }, { name: 'phone', label: 'Phone', type: 'tel' },
+  { name: 'email', label: 'Email', type: 'email' },
+  { name: 'status', label: 'Status', type: 'select', options: [['active', 'Active'], ['inactive', 'Inactive']] },
+];
+
+async function branchesView() {
+  const branches = await loadBranches(true);
+  const edit = b => openForm({ title: b ? 'Edit branch' : 'New branch', fields: BRANCH_FIELDS, values: b || { status: 'active' }, submitLabel: b ? 'Save changes' : 'Create branch',
+    onSubmit: async data => { b ? await api('PUT', '/branches/' + b.id, data) : await api('POST', '/branches', data); toast('Saved'); await loadBranches(true); render(); } });
+  const rows = branches.map(b => h('tr', null,
+    h('td', { class: 'mono' }, b.code), h('td', null, b.name), h('td', null, dash(b.phone)), h('td', null, dash(b.email)), h('td', null, badge(b.status)),
+    isAdmin() ? h('td', { class: 'act' },
+      h('button', { class: 'btn small', onclick: () => edit(b) }, 'Edit'), ' ',
+      h('button', { class: 'btn small danger', onclick: () => confirmBox('Delete branch “' + b.name + '”? This only works if it has no users or events.', 'Delete',
+        async () => { await api('DELETE', '/branches/' + b.id); toast('Branch deleted'); await loadBranches(true); render(); }) }, 'Delete')) : null));
+  return h('div', null,
+    h('div', { class: 'bar' }, h('h1', null, 'Branches'), isAdmin() ? h('button', { class: 'btn primary right', onclick: () => edit(null) }, '+ New branch') : null),
+    h('div', { class: 'card' }, table(['Code', 'Name', 'Phone', 'Email', 'Status', isAdmin() ? '' : null].filter(x => x !== null), rows, 'No branches yet.')));
+}
+
+/* ------------------------------------------------------------------ *
+ *  Customer lookup by NIC
+ * ------------------------------------------------------------------ */
+function customersView() {
+  const out = h('div');
+  const input = h('input', { id: 'nic', placeholder: '902345678V or 199023400123', autocomplete: 'off', required: true });
+  const form = h('form', { class: 'card filters', onsubmit: async ev => {
+    ev.preventDefault();
+    const nic = input.value.trim();
+    out.replaceChildren(h('div', { class: 'empty' }, 'Searching…'));
+    try {
+      const rows = await api('GET', '/customers/' + encodeURIComponent(nic) + '/events');
+      out.replaceChildren(h('div', { class: 'card' },
+        h('h2', null, rows.length + ' event' + (rows.length === 1 ? '' : 's') + ' for ' + nic.toUpperCase()),
+        table(['Event', 'Date', 'Branch', 'Name used', 'Status'], rows.map(r => h('tr', { class: r.status === 'active' ? '' : 'removed' },
+          h('td', null, h('a', { href: '#/events/' + r.event_id }, r.title || r.RME_CODE)), h('td', null, r.event_date), h('td', null, dash(r.branch_name)),
+          h('td', null, fullName(r)), h('td', null, badge(r.status === 'active' ? 'active' : 'removed')))), 'This NIC has not taken part in any event' + (isAdmin() ? '.' : ' at your branch.'))));
+    } catch (e) { out.replaceChildren(h('div', { class: 'alert' }, errText(e))); }
+  } },
+    h('div', null, h('label', { for: 'nic' }, 'NIC number'), input),
+    h('div', null, h('button', { class: 'btn primary', type: 'submit' }, 'Search')));
+  return h('div', null, h('div', { class: 'bar' }, h('h1', null, 'Customer lookup')),
+    h('p', { class: 'muted' }, isAdmin() ? 'Shows every event a person has taken part in, across all branches.' : 'Shows the events at your branch that a person has taken part in.'), form, out);
+}
+
+/* ------------------------------------------------------------------ *
+ *  My account + two-factor authentication
+ * ------------------------------------------------------------------ */
+async function accountView() {
+  const me = await api('GET', '/auth/me');
+  state.user = Object.assign({}, state.user, me);
+  const host = h('div');
+
+  const showCodes = codes => {
+    host.replaceChildren(h('div', { class: 'card' }, h('h2', null, 'Backup codes'),
+      h('div', { class: 'alert notice' }, 'Save these now. Each code works once, and they will not be shown again.'),
+      h('div', { class: 'codes' }, codes.map(c => h('code', null, c))),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn', onclick: () => navigator.clipboard && navigator.clipboard.writeText(codes.join('\n')).then(() => toast('Copied'), () => toast('Copy failed', true)) }, 'Copy'),
+        h('button', { class: 'btn primary', onclick: render }, 'I have saved them'))));
+  };
+
+  function startSetup() {
+    guard(async () => {
+      const d = await api('POST', '/auth/2fa/setup');
+      const qr = typeof d.qr_url === 'string' && /^data:image\/(png|svg\+xml);base64,/.test(d.qr_url) ? d.qr_url : null;
+      const code = h('input', { id: 'c', inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: '123456', required: true });
+      host.replaceChildren(h('div', { class: 'card' }, h('h2', null, 'Set up two-factor authentication'),
+        h('p', null, 'Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, Authy…), then enter the 6-digit code it shows.'),
+        qr ? h('img', { class: 'qr', src: qr, alt: 'QR code for your authenticator app' }) : h('p', { class: 'muted' }, 'QR image not available on this server. Enter the key below manually.'),
+        h('p', null, 'Can’t scan? Enter this key manually: ', h('code', null, d.secret)),
+        h('form', { class: 'filters', onsubmit: ev => { ev.preventDefault(); guard(async () => {
+            const r = await api('POST', '/auth/2fa/confirm', { code: code.value.trim() });
+            state.user.totp_enabled = 1; showCodes(r.backup_codes);
+          }); } },
+          h('div', null, h('label', { for: 'c' }, 'Code from app'), code),
+          h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'submit' }, 'Turn on 2FA'), h('button', { class: 'btn', type: 'button', onclick: render }, 'Cancel')))));
+    });
+  }
+
+  const enabled = Number(state.user.totp_enabled) === 1;
+  host.append(h('div', { class: 'card' }, h('h2', null, 'Two-factor authentication'),
+    h('p', null, enabled ? [badge('active'), ' Your account asks for a code from your authenticator app at sign-in.'] : [badge('inactive'), ' Your account is protected by your password only.']),
+    h('div', { class: 'row' }, enabled ? [
+      h('button', { class: 'btn', onclick: () => openForm({ title: 'New backup codes', intro: 'Enter a current code from your authenticator app. Your old backup codes will stop working.',
+        fields: [{ name: 'code', label: 'Authenticator code', required: true, autocomplete: 'one-time-code', inputmode: 'numeric' }], submitLabel: 'Generate',
+        onSubmit: async d => { const r = await api('POST', '/auth/2fa/backup-codes', d); showCodes(r.backup_codes); } }) }, 'Regenerate backup codes'),
+      h('button', { class: 'btn danger', onclick: () => openForm({ title: 'Turn off 2FA', intro: 'Enter your password to confirm.',
+        fields: [{ name: 'password', label: 'Password', type: 'password', required: true, autocomplete: 'current-password' }], submitLabel: 'Turn off 2FA',
+        onSubmit: async d => { await api('POST', '/auth/2fa/disable', d); toast('2FA turned off'); render(); } }) }, 'Turn off 2FA'),
+    ] : h('button', { class: 'btn primary', onclick: startSetup }, 'Set up 2FA'))));
+
+  return h('div', null, h('div', { class: 'bar' }, h('h1', null, 'My account')),
+    h('div', { class: 'card' }, h('dl', { class: 'facts' },
+      h('dt', null, 'Name'), h('dd', null, me.name), h('dt', null, 'Email'), h('dd', null, me.email),
+      h('dt', null, 'Role'), h('dd', null, me.role),
+      h('dt', null, 'Branch'), h('dd', null, (state.branches.find(b => Number(b.id) === Number(me.branch_id)) || {}).name || '—'))),
+    host);
+}
+
+/* ------------------------------------------------------------------ *
+ *  Boot
+ * ------------------------------------------------------------------ */
+(async function boot() {
+  try { state.user = await api('GET', '/auth/me'); } catch (e) { state.user = null; }
+  render();
+})();
+</script>
+</body>
+</html>
